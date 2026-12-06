@@ -4,6 +4,7 @@ from .views import (
     VentaDetailView,
     AnularVentaView,
     StockBajoView,
+    ResumenDiaView,
 )
 
 urlpatterns = [
@@ -11,4 +12,5 @@ urlpatterns = [
     path('<int:pk>/',         VentaDetailView.as_view()),
     path('<int:pk>/anular/',  AnularVentaView.as_view()),
     path('stock-bajo/',       StockBajoView.as_view()),
+    path('resumen/', ResumenDiaView.as_view()),
 ]

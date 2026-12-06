@@ -6,6 +6,9 @@ from .models import Venta, VentaItem
 from .serializers import VentaSerializer
 from autenticacion.models import Perfil
 from inventario.models import Producto
+from django.db.models import Sum, F, DecimalField, ExpressionWrapper
+from django.utils import timezone
+
 
 
 def get_tienda(request):
@@ -100,3 +103,57 @@ class StockBajoView(generics.ListAPIView):
         from inventario.serializers import ProductoSerializer
         serializer = ProductoSerializer(productos, many=True)
         return Response(serializer.data)
+class ResumenDiaView(APIView):
+            """Datos del dashboard: lo que pasó hoy en la tienda."""
+            permission_classes = [IsAuthenticated]
+
+            def get(self, request):
+                tienda = get_tienda(request)
+                hoy    = timezone.localdate()
+
+                # Solo ventas activas de hoy (las anuladas no cuentan)
+                ventas_de_hoy = Venta.objects.filter(
+                    id_tienda=tienda,
+                    estado='activa',
+                    fecha_hora__date=hoy,
+                )
+
+                total_vendido = ventas_de_hoy.aggregate(total=Sum('total'))['total'] or 0
+                cantidad_transacciones = ventas_de_hoy.count()
+
+                items_de_hoy = VentaItem.objects.filter(id_venta__in=ventas_de_hoy)
+
+                # Ganancia estimada = precio de venta - precio de compra actual del producto
+                ganancia_estimada = items_de_hoy.aggregate(
+                    ganancia=Sum(ExpressionWrapper(
+                        F('subtotal') - F('cantidad') * F('id_producto__precio_compra'),
+                        output_field=DecimalField(max_digits=14, decimal_places=2),
+                    ))
+                )['ganancia'] or 0
+
+                # Producto más vendido del día (por unidades)
+                producto_mas_vendido = (
+                    items_de_hoy
+                    .values('id_producto__nombre')
+                    .annotate(unidades=Sum('cantidad'))
+                    .order_by('-unidades')
+                    .first()
+                )
+
+                cantidad_productos_stock_bajo = Producto.objects.filter(
+                    id_tienda=tienda,
+                    activo=True,
+                    stock_actual__lte=F('stock_minimo'),
+                ).count()
+
+                return Response({
+                    'fecha': hoy,
+                    'total_vendido': total_vendido,
+                    'cantidad_transacciones': cantidad_transacciones,
+                    'ganancia_estimada': ganancia_estimada,
+                    'producto_mas_vendido': {
+                        'nombre':   producto_mas_vendido['id_producto__nombre'],
+                        'unidades': producto_mas_vendido['unidades'],
+                    } if producto_mas_vendido else None,
+                    'cantidad_productos_stock_bajo': cantidad_productos_stock_bajo,
+                })
