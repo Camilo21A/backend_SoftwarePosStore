@@ -1,7 +1,7 @@
 from django.db import models
 from autenticacion.models import Tienda
 from inventario.models import Producto
-
+from django.conf import settings
 
 class Venta(models.Model):
 
@@ -26,7 +26,13 @@ class Venta(models.Model):
     estado       = models.CharField(max_length=10, choices=ESTADOS, default='activa')
     motivo_anulacion = models.TextField(blank=True, null=True)
     id_tienda    = models.ForeignKey(Tienda, on_delete=models.CASCADE, db_column='id_tienda')
-
+    id_usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True, blank=True,
+        db_column='id_usuario',
+        related_name='ventas',
+    )
     class Meta:
         db_table = 'ventas'
 

@@ -39,7 +39,7 @@ class VentaListCreateView(generics.ListCreateAPIView):
 
     def perform_create(self, serializer):
         tienda = get_tienda(self.request)
-        serializer.save(id_tienda=tienda)
+        serializer.save(id_tienda=tienda, id_usuario=self.request.user)
 
 
 class VentaDetailView(generics.RetrieveAPIView):
