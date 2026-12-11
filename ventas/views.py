@@ -8,7 +8,7 @@ from autenticacion.models import Perfil
 from inventario.models import Producto
 from django.db.models import Sum, F, DecimalField, ExpressionWrapper
 from django.utils import timezone
-
+from autenticacion.roles import EsPropietario, EsPersonalDeTienda, perfil_de
 
 
 def get_tienda(request):
@@ -17,12 +17,17 @@ def get_tienda(request):
 
 
 class VentaListCreateView(generics.ListCreateAPIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [EsPersonalDeTienda]
     serializer_class   = VentaSerializer
 
     def get_queryset(self):
         tienda = get_tienda(self.request)
         qs     = Venta.objects.filter(id_tienda=tienda).order_by('-fecha_hora')
+
+        # El tendero solo ve las ventas que él registró
+        perfil = perfil_de(self.request.user)
+        if perfil and perfil.rol == 'tendero':
+            qs = qs.filter(id_usuario=self.request.user)
 
         # Filtros opcionales
         estado      = self.request.query_params.get('estado')
@@ -43,16 +48,22 @@ class VentaListCreateView(generics.ListCreateAPIView):
 
 
 class VentaDetailView(generics.RetrieveAPIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [EsPersonalDeTienda]
     serializer_class   = VentaSerializer
 
     def get_queryset(self):
         tienda = get_tienda(self.request)
-        return Venta.objects.filter(id_tienda=tienda)
+        qs     = Venta.objects.filter(id_tienda=tienda)
+
+        perfil = perfil_de(self.request.user)
+        if perfil and perfil.rol == 'tendero':
+            qs = qs.filter(id_usuario=self.request.user)
+
+        return qs
 
 
 class AnularVentaView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [EsPropietario]
 
     def patch(self, request, pk):
         tienda = get_tienda(request)
@@ -91,7 +102,7 @@ class AnularVentaView(APIView):
 
 
 class StockBajoView(generics.ListAPIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [EsPropietario]
 
     def get(self, request):
         tienda    = get_tienda(request)
@@ -105,7 +116,7 @@ class StockBajoView(generics.ListAPIView):
         return Response(serializer.data)
 class ResumenDiaView(APIView):
             """Datos del dashboard: lo que pasó hoy en la tienda."""
-            permission_classes = [IsAuthenticated]
+            permission_classes = [EsPropietario]
 
             def get(self, request):
                 tienda = get_tienda(request)
