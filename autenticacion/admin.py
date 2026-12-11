@@ -9,5 +9,5 @@ class TiendaAdmin(admin.ModelAdmin):
 
 @admin.register(Perfil)
 class PerfilAdmin(admin.ModelAdmin):
-    list_display = ('usuario', 'tienda')
+    list_display = ('usuario', 'tienda', 'rol')
     search_fields = ('usuario__username', 'tienda__nombre')

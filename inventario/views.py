@@ -6,7 +6,7 @@ from .serializers import (
     CategoriaSerializer, ProductoSerializer, EntradaMercanciaSerializer
 )
 from autenticacion.models import Perfil
-
+from autenticacion.roles import EsPropietario, PropietarioParaEscribir
 
 def get_tienda(request):
     perfil = Perfil.objects.filter(usuario=request.user).first()
@@ -15,7 +15,7 @@ def get_tienda(request):
 
 # ─── CATEGORÍAS ───────────────────────────────────────────
 class CategoriaListCreateView(generics.ListCreateAPIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [PropietarioParaEscribir]
     serializer_class   = CategoriaSerializer
 
     def get_queryset(self):
@@ -28,7 +28,7 @@ class CategoriaListCreateView(generics.ListCreateAPIView):
 
 
 class CategoriaDetailView(generics.RetrieveUpdateDestroyAPIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [PropietarioParaEscribir]
     serializer_class   = CategoriaSerializer
 
     def get_queryset(self):
@@ -38,7 +38,7 @@ class CategoriaDetailView(generics.RetrieveUpdateDestroyAPIView):
 
 # ─── PRODUCTOS ────────────────────────────────────────────
 class ProductoListCreateView(generics.ListCreateAPIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [PropietarioParaEscribir]
     serializer_class   = ProductoSerializer
 
     def get_queryset(self):
@@ -66,7 +66,7 @@ class ProductoListCreateView(generics.ListCreateAPIView):
 
 
 class ProductoDetailView(generics.RetrieveUpdateDestroyAPIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [PropietarioParaEscribir]
     serializer_class   = ProductoSerializer
 
     def get_queryset(self):
@@ -80,7 +80,7 @@ class ProductoDetailView(generics.RetrieveUpdateDestroyAPIView):
 
 # ─── ENTRADAS DE MERCANCÍA ────────────────────────────────
 class EntradaMercanciaListCreateView(generics.ListCreateAPIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [EsPropietario]
     serializer_class   = EntradaMercanciaSerializer
 
     def get_queryset(self):

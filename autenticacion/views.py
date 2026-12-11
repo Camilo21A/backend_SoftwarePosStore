@@ -9,6 +9,7 @@ from .models import Perfil
 from rest_framework import generics
 from .models import Tienda
 from .permisos import EsAdmin
+from django.contrib.auth.models import User
 
 class LoginView(APIView):
     permission_classes = []  # público
@@ -22,7 +23,15 @@ class LoginView(APIView):
             password=serializer.validated_data['password'],
         )
         if usuario is None:
-            return Response({'error': 'Credenciales inválidas'}, status=status.HTTP_401_UNAUTHORIZED)
+            candidato = User.objects.filter(
+                username=serializer.validated_data['username']).first()
+            if (candidato and not candidato.is_active and
+                    candidato.check_password(serializer.validated_data['password'])):
+                return Response(
+                    {'error': 'Tu cuenta está desactivada. Habla con el propietario de la tienda.'},
+                    status=status.HTTP_403_FORBIDDEN)
+            return Response({'error': 'Credenciales inválidas'},
+                            status=status.HTTP_401_UNAUTHORIZED)
 
         perfil = Perfil.objects.filter(usuario=usuario).first()
 
@@ -38,6 +47,7 @@ class LoginView(APIView):
         return Response({
             'token': token.key,
             'es_admin': perfil is None or perfil.tienda is None,
+            'rol': perfil.rol if perfil and perfil.tienda else None,
             'tienda': TiendaSerializer(perfil.tienda).data if perfil and perfil.tienda else None,
         })
 
