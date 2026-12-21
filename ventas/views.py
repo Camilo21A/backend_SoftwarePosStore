@@ -115,56 +115,65 @@ class StockBajoView(generics.ListAPIView):
         serializer = ProductoSerializer(productos, many=True)
         return Response(serializer.data)
 class ResumenDiaView(APIView):
-            """Datos del dashboard: lo que pasó hoy en la tienda."""
-            permission_classes = [EsPropietario]
+    """Datos del dashboard: lo que pasó hoy en la tienda.
+    El propietario ve toda la tienda. El tendero solo ve sus propias
+    ventas, sin ganancia ni stock bajo."""
+    permission_classes = [EsPersonalDeTienda]
 
-            def get(self, request):
-                tienda = get_tienda(request)
-                hoy    = timezone.localdate()
+    def get(self, request):
+        tienda = get_tienda(request)
+        hoy    = timezone.localdate()
+        perfil = perfil_de(request.user)
+        es_propietario = bool(perfil and perfil.rol == 'propietario')
 
-                # Solo ventas activas de hoy (las anuladas no cuentan)
-                ventas_de_hoy = Venta.objects.filter(
-                    id_tienda=tienda,
-                    estado='activa',
-                    fecha_hora__date=hoy,
-                )
+        # Solo ventas activas de hoy (las anuladas no cuentan)
+        ventas_de_hoy = Venta.objects.filter(
+            id_tienda=tienda,
+            estado='activa',
+            fecha_hora__date=hoy,
+        )
+        if not es_propietario:
+            ventas_de_hoy = ventas_de_hoy.filter(id_usuario=request.user)
 
-                total_vendido = ventas_de_hoy.aggregate(total=Sum('total'))['total'] or 0
-                cantidad_transacciones = ventas_de_hoy.count()
+        total_vendido = ventas_de_hoy.aggregate(total=Sum('total'))['total'] or 0
+        cantidad_transacciones = ventas_de_hoy.count()
 
-                items_de_hoy = VentaItem.objects.filter(id_venta__in=ventas_de_hoy)
+        items_de_hoy = VentaItem.objects.filter(id_venta__in=ventas_de_hoy)
 
-                # Ganancia estimada = precio de venta - precio de compra actual del producto
-                ganancia_estimada = items_de_hoy.aggregate(
-                    ganancia=Sum(ExpressionWrapper(
-                        F('subtotal') - F('cantidad') * F('id_producto__precio_compra'),
-                        output_field=DecimalField(max_digits=14, decimal_places=2),
-                    ))
-                )['ganancia'] or 0
+        # Producto más vendido del día (por unidades)
+        producto_mas_vendido = (
+            items_de_hoy
+            .values('id_producto__nombre')
+            .annotate(unidades=Sum('cantidad'))
+            .order_by('-unidades')
+            .first()
+        )
 
-                # Producto más vendido del día (por unidades)
-                producto_mas_vendido = (
-                    items_de_hoy
-                    .values('id_producto__nombre')
-                    .annotate(unidades=Sum('cantidad'))
-                    .order_by('-unidades')
-                    .first()
-                )
+        # La ganancia y el stock bajo son solo del propietario (HU-17, 38)
+        ganancia_estimada = None
+        cantidad_productos_stock_bajo = None
+        if es_propietario:
+            ganancia_estimada = items_de_hoy.aggregate(
+                ganancia=Sum(ExpressionWrapper(
+                    F('subtotal') - F('cantidad') * F('id_producto__precio_compra'),
+                    output_field=DecimalField(max_digits=14, decimal_places=2),
+                ))
+            )['ganancia'] or 0
 
-                cantidad_productos_stock_bajo = Producto.objects.filter(
-                    id_tienda=tienda,
-                    activo=True,
-                    stock_actual__lte=F('stock_minimo'),
-                ).count()
+            cantidad_productos_stock_bajo = Producto.objects.filter(
+                id_tienda=tienda,
+                activo=True,
+                stock_actual__lte=F('stock_minimo'),
+            ).count()
 
-                return Response({
-                    'fecha': hoy,
-                    'total_vendido': total_vendido,
-                    'cantidad_transacciones': cantidad_transacciones,
-                    'ganancia_estimada': ganancia_estimada,
-                    'producto_mas_vendido': {
-                        'nombre':   producto_mas_vendido['id_producto__nombre'],
-                        'unidades': producto_mas_vendido['unidades'],
-                    } if producto_mas_vendido else None,
-                    'cantidad_productos_stock_bajo': cantidad_productos_stock_bajo,
-                })
+        return Response({
+            'fecha': hoy,
+            'total_vendido': total_vendido,
+            'cantidad_transacciones': cantidad_transacciones,
+            'ganancia_estimada': ganancia_estimada,
+            'producto_mas_vendido': {
+                'nombre':   producto_mas_vendido['id_producto__nombre'],
+                'unidades': producto_mas_vendido['unidades'],
+            } if producto_mas_vendido else None,
+            'cantidad_productos_stock_bajo': cantidad_productos_stock_bajo,
+        })
