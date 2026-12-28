@@ -35,12 +35,6 @@ class LoginView(APIView):
 
         perfil = Perfil.objects.filter(usuario=usuario).first()
 
-        # Si tiene tienda asociada, verificar que esté activa
-        if perfil and perfil.tienda and not perfil.tienda.activa:
-            return Response(
-                {'error': 'Esta tienda está desactivada. Solo puede consultar registros.'},
-                status=status.HTTP_403_FORBIDDEN
-            )
 
         token, _ = Token.objects.get_or_create(user=usuario)
 
